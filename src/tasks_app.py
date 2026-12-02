@@ -1,6 +1,8 @@
 import argparse
 import json
 import os
+import sys
+from datetime import date
 from pathlib import Path
 
 from models import Task
@@ -11,6 +13,8 @@ DATA_FILE = Path(
         Path(__file__).resolve().parent.parent / "data" / "tasks.json",
     )
 )
+
+ESTATS_VALIDS = ("pendent", "completada")
 
 
 def carregar_tasques():
@@ -34,24 +38,124 @@ def desar_tasques(tasques):
         fitxer.write("\n")
 
 
-def afegir_tasca(titol, assignatura):
+def validar_data(cadena):
+    try:
+        data = date.fromisoformat(cadena)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"format de data invàlid '{cadena}'. "
+            "El format ha de ser YYYY-MM-DD."
+        )
+    if data.isoformat() != cadena:
+        raise ValueError(
+            f"format de data invàlid '{cadena}'. "
+            "El format ha de ser YYYY-MM-DD."
+        )
+    return data.isoformat()
+
+
+def validar_estat(estat):
+    if estat not in ESTATS_VALIDS:
+        raise ValueError(
+            f"estat invàlid '{estat}'. Els valors permesos són: "
+            f"{', '.join(ESTATS_VALIDS)}."
+        )
+    return estat
+
+
+def afegir_tasca(titol, assignatura, data_limit=None):
+    if data_limit is not None:
+        data_limit = validar_data(data_limit)
     tasques = carregar_tasques()
     identificador = max((tasca.id for tasca in tasques), default=0) + 1
-    tasques.append(Task(identificador, titol, assignatura))
+    tasques.append(
+        Task(identificador, titol, assignatura, dataLimit=data_limit)
+    )
     desar_tasques(tasques)
     print(f"Tasca [ID: {identificador}] creada amb èxit")
 
 
-def llistar_tasques():
+def actualitzar_tasca(
+    identificador,
+    titol=None,
+    assignatura=None,
+    data_limit=None,
+    estat=None,
+):
+    if (
+        titol is None
+        and assignatura is None
+        and data_limit is None
+        and estat is None
+    ):
+        raise ValueError(
+            "cal indicar com a mínim un atribut a modificar."
+        )
+    if data_limit is not None:
+        data_limit = validar_data(data_limit)
+    if estat is not None:
+        estat = validar_estat(estat)
+    tasques = carregar_tasques()
+    for tasca in tasques:
+        if tasca.id == identificador:
+            if titol is not None:
+                tasca.titol = titol
+            if assignatura is not None:
+                tasca.assignatura = assignatura
+            if data_limit is not None:
+                tasca.dataLimit = data_limit
+            if estat is not None:
+                tasca.estat = estat
+            desar_tasques(tasques)
+            print(f"Tasca [ID: {identificador}] actualitzada amb èxit")
+            return
+    raise ValueError(f"no existeix cap tasca amb ID {identificador}.")
+
+
+def completar_tasca(identificador):
+    tasques = carregar_tasques()
+    for tasca in tasques:
+        if tasca.id == identificador:
+            tasca.estat = "completada"
+            desar_tasques(tasques)
+            print(f"Tasca [ID: {identificador}] marcada com a completada")
+            return
+    raise ValueError(f"no existeix cap tasca amb ID {identificador}.")
+
+
+def obtenir_avui():
+    valor = os.environ.get("TASKS_TODAY")
+    if valor:
+        return date.fromisoformat(valor)
+    return date.today()
+
+
+def formatar_tasca(tasca, avui):
+    linia = (
+        f"[{tasca.id}] {tasca.titol} "
+        f"({tasca.assignatura}) - estat: {tasca.estat}"
+    )
+    if tasca.dataLimit:
+        linia += f" - data límit: {tasca.dataLimit}"
+        if tasca.estat == "pendent":
+            data_limit = date.fromisoformat(tasca.dataLimit)
+            dies = (data_limit - avui).days
+            if dies < 0:
+                linia += " [CADUCADA]"
+            elif dies <= 7:
+                linia += " [URGENT]"
+    return linia
+
+
+def llistar_tasques(avui=None):
+    if avui is None:
+        avui = obtenir_avui()
     tasques = carregar_tasques()
     if not tasques:
         print("Registre de tasques buit.")
         return
     for tasca in tasques:
-        print(
-            f"[{tasca.id}] {tasca.titol} "
-            f"({tasca.assignatura}) - estat: {tasca.estat}"
-        )
+        print(formatar_tasca(tasca, avui))
 
 
 def construir_parser():
@@ -70,6 +174,55 @@ def construir_parser():
         required=True,
         help="Assignatura de la tasca",
     )
+    afegir.add_argument(
+        "--due",
+        dest="data_limit",
+        default=None,
+        help="Data límit de la tasca en format YYYY-MM-DD",
+    )
+
+    actualitzar = comandaments.add_parser(
+        "update", help="Modifica una tasca existent"
+    )
+    actualitzar.add_argument(
+        "--id",
+        dest="identificador",
+        type=int,
+        required=True,
+        help="Identificador de la tasca",
+    )
+    actualitzar.add_argument(
+        "--title", dest="titol", default=None, help="Nou títol de la tasca"
+    )
+    actualitzar.add_argument(
+        "--subject",
+        dest="assignatura",
+        default=None,
+        help="Nova assignatura de la tasca",
+    )
+    actualitzar.add_argument(
+        "--due",
+        dest="data_limit",
+        default=None,
+        help="Nova data límit en format YYYY-MM-DD",
+    )
+    actualitzar.add_argument(
+        "--status",
+        dest="estat",
+        default=None,
+        help="Nou estat de la tasca (pendent o completada)",
+    )
+
+    completar = comandaments.add_parser(
+        "complete", help="Marca una tasca com a completada"
+    )
+    completar.add_argument(
+        "--id",
+        dest="identificador",
+        type=int,
+        required=True,
+        help="Identificador de la tasca",
+    )
 
     comandaments.add_parser("list", help="Mostra totes les tasques")
     return parser
@@ -78,7 +231,31 @@ def construir_parser():
 def main(argv=None):
     arguments = construir_parser().parse_args(argv)
     if arguments.comandament == "add":
-        afegir_tasca(arguments.titol, arguments.assignatura)
+        try:
+            afegir_tasca(
+                arguments.titol, arguments.assignatura, arguments.data_limit
+            )
+        except ValueError as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+    elif arguments.comandament == "update":
+        try:
+            actualitzar_tasca(
+                arguments.identificador,
+                arguments.titol,
+                arguments.assignatura,
+                arguments.data_limit,
+                arguments.estat,
+            )
+        except ValueError as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+    elif arguments.comandament == "complete":
+        try:
+            completar_tasca(arguments.identificador)
+        except ValueError as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
     else:
         llistar_tasques()
     return 0
