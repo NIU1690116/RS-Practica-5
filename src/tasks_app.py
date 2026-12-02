@@ -130,6 +130,18 @@ def obtenir_avui():
     return date.today()
 
 
+def avis_tasca(tasca, avui):
+    if tasca.estat != "pendent" or not tasca.dataLimit:
+        return None
+    data_limit = date.fromisoformat(tasca.dataLimit)
+    dies = (data_limit - avui).days
+    if dies < 0:
+        return "caducada"
+    if dies <= 7:
+        return "urgent"
+    return None
+
+
 def formatar_tasca(tasca, avui):
     linia = (
         f"[{tasca.id}] {tasca.titol} "
@@ -137,22 +149,76 @@ def formatar_tasca(tasca, avui):
     )
     if tasca.dataLimit:
         linia += f" - data límit: {tasca.dataLimit}"
-        if tasca.estat == "pendent":
-            data_limit = date.fromisoformat(tasca.dataLimit)
-            dies = (data_limit - avui).days
-            if dies < 0:
-                linia += " [CADUCADA]"
-            elif dies <= 7:
-                linia += " [URGENT]"
+        avis = avis_tasca(tasca, avui)
+        if avis == "caducada":
+            linia += " [CADUCADA]"
+        elif avis == "urgent":
+            linia += " [URGENT]"
     return linia
 
 
-def llistar_tasques(avui=None):
+def calcular_resum(tasques, avui=None):
+    if avui is None:
+        avui = obtenir_avui()
+    resum = {
+        "total": len(tasques),
+        "pendents": 0,
+        "completades": 0,
+        "caducades": 0,
+        "urgents": 0,
+    }
+    for tasca in tasques:
+        if tasca.estat == "pendent":
+            resum["pendents"] += 1
+        if tasca.estat == "completada":
+            resum["completades"] += 1
+        avis = avis_tasca(tasca, avui)
+        if avis == "caducada":
+            resum["caducades"] += 1
+        elif avis == "urgent":
+            resum["urgents"] += 1
+    return resum
+
+
+def mostrar_resum(tasques, avui=None):
+    resum = calcular_resum(tasques, avui)
+    print("Resum de tasques:")
+    print(f"- Total: {resum['total']}")
+    print(f"- Pendents: {resum['pendents']}")
+    print(f"- Completades: {resum['completades']}")
+    print(f"- Caducades: {resum['caducades']}")
+    print(f"- Urgents: {resum['urgents']}")
+
+
+def llistar_tasques(
+    avui=None, resum=False, assignatura=None, cerca=None
+):
     if avui is None:
         avui = obtenir_avui()
     tasques = carregar_tasques()
+    if resum:
+        mostrar_resum(tasques, avui)
+        return
+    hi_ha_filtres = assignatura is not None or cerca is not None
+    if assignatura is not None:
+        tasques = [
+            tasca
+            for tasca in tasques
+            if tasca.assignatura.lower() == assignatura.lower()
+        ]
+    if cerca is not None:
+        tasques = [
+            tasca
+            for tasca in tasques
+            if cerca.lower() in tasca.titol.lower()
+        ]
     if not tasques:
-        print("Registre de tasques buit.")
+        if hi_ha_filtres:
+            print(
+                "No s'han trobat tasques amb els filtres indicats."
+            )
+        else:
+            print("Registre de tasques buit.")
         return
     for tasca in tasques:
         print(formatar_tasca(tasca, avui))
@@ -224,7 +290,27 @@ def construir_parser():
         help="Identificador de la tasca",
     )
 
-    comandaments.add_parser("list", help="Mostra totes les tasques")
+    llistar = comandaments.add_parser(
+        "list", help="Mostra totes les tasques"
+    )
+    llistar.add_argument(
+        "--summary",
+        dest="resum",
+        action="store_true",
+        help="Mostra un resum estadístic del registre de tasques",
+    )
+    llistar.add_argument(
+        "--subject",
+        dest="assignatura",
+        default=None,
+        help="Filtra les tasques per assignatura",
+    )
+    llistar.add_argument(
+        "--search",
+        dest="cerca",
+        default=None,
+        help="Filtra les tasques per paraula clau al títol",
+    )
     return parser
 
 
@@ -256,8 +342,12 @@ def main(argv=None):
         except ValueError as error:
             print(f"Error: {error}", file=sys.stderr)
             return 1
-    else:
-        llistar_tasques()
+    elif arguments.comandament == "list":
+        llistar_tasques(
+            resum=arguments.resum,
+            assignatura=arguments.assignatura,
+            cerca=arguments.cerca,
+        )
     return 0
 
 

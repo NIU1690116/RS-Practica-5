@@ -300,3 +300,166 @@ def test_gs16_tasques_completades_sense_etiquetes(tmp_path):
         "[2] Memòria TQS (TQS) - estat: completada "
         "- data límit: 2026-12-12",
     ]
+
+
+def test_calcular_resum_compta_estats_i_avisos():
+    from datetime import date
+
+    cami_src = str(ARREL / "src")
+    if cami_src not in sys.path:
+        sys.path.insert(0, cami_src)
+    import tasks_app
+
+    tasques = [
+        tasks_app.Task(1, "Pràctica 1", "RS", dataLimit="2026-12-05"),
+        tasks_app.Task(2, "Memòria TQS", "TQS", dataLimit="2026-12-14"),
+        tasks_app.Task(3, "Projecte final", "BD", dataLimit="2026-12-28"),
+        tasks_app.Task(
+            4, "Exercicis 1", "RS", "completada", "2026-12-01"
+        ),
+        tasks_app.Task(
+            5, "Lectura tema 3", "SO", "completada", "2026-12-12"
+        ),
+    ]
+
+    resum = tasks_app.calcular_resum(tasques, date(2026, 12, 10))
+
+    assert resum == {
+        "total": 5,
+        "pendents": 3,
+        "completades": 2,
+        "caducades": 1,
+        "urgents": 1,
+    }
+
+
+def test_gs17_visualitzacio_del_resum_estadistic(tmp_path):
+    fitxer = preparar_fitxer(
+        tmp_path,
+        [
+            tasca(1, "Pràctica 1", "RS", "2026-12-05"),
+            tasca(2, "Memòria TQS", "TQS", "2026-12-14"),
+            tasca(3, "Projecte final", "BD", "2026-12-28"),
+            tasca(4, "Exercicis 1", "RS", "2026-12-01", estat="completada"),
+            tasca(
+                5, "Lectura tema 3", "SO", "2026-12-12", estat="completada"
+            ),
+        ],
+    )
+
+    resultat = executar_cli(
+        fitxer, "list", "--summary", avui="2026-12-10"
+    )
+
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip().splitlines() == [
+        "Resum de tasques:",
+        "- Total: 5",
+        "- Pendents: 3",
+        "- Completades: 2",
+        "- Caducades: 1",
+        "- Urgents: 1",
+    ]
+
+
+def test_gs18_resum_quan_el_registre_esta_buit(tmp_path):
+    fitxer = preparar_fitxer(tmp_path, [])
+
+    resultat = executar_cli(fitxer, "list", "--summary")
+
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip().splitlines() == [
+        "Resum de tasques:",
+        "- Total: 0",
+        "- Pendents: 0",
+        "- Completades: 0",
+        "- Caducades: 0",
+        "- Urgents: 0",
+    ]
+
+
+def test_gs19_filtratge_per_assignatura_sense_majuscules(tmp_path):
+    fitxer = preparar_fitxer(
+        tmp_path,
+        [
+            tasca(1, "Pràctica 1", "RS", "2026-12-12"),
+            tasca(2, "Examen", "SO", "2026-12-20"),
+            tasca(3, "Exercici 2", "RS", "2026-12-05", estat="completada"),
+        ],
+    )
+
+    resultat = executar_cli(
+        fitxer, "list", "--subject", "rs", avui="2026-12-10"
+    )
+
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip().splitlines() == [
+        "[1] Pràctica 1 (RS) - estat: pendent "
+        "- data límit: 2026-12-12 [URGENT]",
+        "[3] Exercici 2 (RS) - estat: completada "
+        "- data límit: 2026-12-05",
+    ]
+
+
+def test_gs22_filtratge_sense_resultats(tmp_path):
+    fitxer = preparar_fitxer(
+        tmp_path,
+        [
+            tasca(1, "Pràctica 1", "RS", "2026-12-12"),
+            tasca(2, "Examen", "SO", "2026-12-20"),
+        ],
+    )
+
+    resultat = executar_cli(
+        fitxer, "list", "--subject", "IA", avui="2026-12-10"
+    )
+
+    assert resultat.returncode == 0, resultat.stderr
+    assert (
+        resultat.stdout.strip()
+        == "No s'han trobat tasques amb els filtres indicats."
+    )
+
+
+def registre_gs20():
+    return [
+        tasca(1, "Pràctica 1 SDD", "RS", "2026-12-25"),
+        tasca(2, "Examen parcial", "SO", "2026-12-20"),
+        tasca(3, "Pràctica 2 Tests", "TQS", "2026-12-08"),
+    ]
+
+
+def test_gs20_filtratge_per_paraula_clau_al_titol(tmp_path):
+    fitxer = preparar_fitxer(tmp_path, registre_gs20())
+
+    resultat = executar_cli(
+        fitxer, "list", "--search", "pràctica", avui="2026-12-10"
+    )
+
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip().splitlines() == [
+        "[1] Pràctica 1 SDD (RS) - estat: pendent "
+        "- data límit: 2026-12-25",
+        "[3] Pràctica 2 Tests (TQS) - estat: pendent "
+        "- data límit: 2026-12-08 [CADUCADA]",
+    ]
+
+
+def test_gs21_filtratge_combinat_assignatura_i_cerca(tmp_path):
+    fitxer = preparar_fitxer(tmp_path, registre_gs20())
+
+    resultat = executar_cli(
+        fitxer,
+        "list",
+        "--subject",
+        "TQS",
+        "--search",
+        "pràctica",
+        avui="2026-12-10",
+    )
+
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip().splitlines() == [
+        "[3] Pràctica 2 Tests (TQS) - estat: pendent "
+        "- data límit: 2026-12-08 [CADUCADA]",
+    ]
