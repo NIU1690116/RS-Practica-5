@@ -3,6 +3,7 @@
 ## Entorn i Stack Tècnic
 - Llenguatge: Python 3.11+
 - Interfície: Línia de comandes (CLI) amb mòdul `argparse` o `cmd`  
+- Gestió de Dates: Mòdul estàndard `datetime` (`date.fromisoformat` / `date.today`) amb format estricte `YYYY-MM-DD`
 - Manteniment de Dades: Fitxer JSON local (`data/tasks.json`)
 
 ## Comandes de Desenvolupament
@@ -13,6 +14,8 @@
 ## Convencions de Codi
 - Estil: PEP8.
 - Idioma del codi i comentaris: Català (mantenir consistència en noms de variables).
+- Si hi ha qualsevol error d'arguments, format o id inexistent, s'ha de mostrar un missatge d'error pertinent.
+- Les funcions han de permetre rebre arguments opcionals per poder fer tests deterministes.
 
 ## Regles de Gestió de Tasques (`TASKS.md`)
 1. Llegeix `TASKS.md` i identifica la següent tasca amb estat `[ ]`.
