@@ -3,12 +3,15 @@
 ## 1. Visió General
 Tasks_app és una eina CLI lleugera per ajudar als estudiants a gestionar les seves tasques acadèmiques diàries.
 
+
 ## 2. User Stories (Històries d'Usuari)
 - **US-01:** Com a estudiant, vull afegir una tasca amb títol, assignatura i opcionalment una data límit per recordar les meves entregues i deures.
 - **US-02:** Com a estudiant, vull veure la llista de tasques registrades amb avisos visuals de caducitat i urgència per prioritzar i organitzar el meu temps.
 - **US-03:** Com a estudiant, vull modificar qualsevol atribut d'una tasca existent a partir del seu identificador (`ID`) per corregir errors o actualitzar dades sense haver-la de tornar a crear.
 - **US-04:** Com a estudiant, vull marcar una tasca com a completada a partir del seu identificador (`ID`) per fer seguiment del meu progrés i distingir-la de les tasques pendents.
-
+- **US-06:** Com a estudiant, vull consultar un resum numèric del registre de tasques (total, pendents, completades, caducades i urgents) per tal de conèixer ràpidament la meva càrrega de treball actual.
+- **US-07:** Com a estudiant, vull filtrar el llistat de tasques per assignatura per tal de centrar-me únicament en les entregues d'una matèria concreta.
+- **US-08:** Com a estudiant, vull cercar tasques a partir d'una paraula clau al títol per tal de localitzar ràpidament una tasca específica quan el registre és extens.
 
 ## 3. Model de Dades (Mermaid)
 ```mermaid
@@ -32,6 +35,9 @@ classDiagram
 - RF-07: El sistema tasks_app ha de permetre a l'estudiant marcar una tasca existent com a completada  mitjançant: comandament complete --id <ID>.
 - RF-08: El sistema tasks_app ha de permetre a l'estudiant visualitzar totes les tasques registrades mitjançant: comandament list.
 - RF-09: En executar list, per a cada tasca amb estat "pendent" i dataLimit definida, el sistema ha d'afegir els indicadors de [caducada] o [urgent] segons si la data actual supera la data limit o si la data actual es 7 dies o menys abans de la data limit. Si l'estat es completada no s'ha d'indicar res més.
+- RF-11: El sistema tasks_app ha de proveir a l'estudiant la capacitat de visualitzar un resum estadístic del registre de tasques mitjançant: list --summary, indicant la quantitat total de tasques i el nombre de tasques pendents, completades, caducades i urgents.
+- RF-12: El sistema tasks_app ha de proveir a l'estudiant la capacitat de filtrar el llistat de tasques per assignatura mitjançant: list --subject <assignatura>
+- RF-13: El sistema tasks_app ha de proveir a l'estudiant la capacitat de filtrar el llistat de tasques per paraula clau continguda al títol mitjançant: list --search <paraula_clau>.
 
 ## 5. Criteris d’acceptació i proves (Gherkin scenarios)
 - GS-01: Creació correcta d'una tasca
@@ -149,3 +155,74 @@ classDiagram
     Plaintext
     [1] Entrega 1 (BD) - estat: completada - data límit: 2026-12-01
     [2] Memòria TQS (TQS) - estat: completada - data límit: 2026-12-12
+
+- GS-17: Visualització del resum estadístic amb tasques en diversos estats
+    Atès que la data actual del sistema és 2026-12-10
+    I el fitxer data/tasks.json conté les tasques següents:
+    | id | títol          | assignatura | estat      | dataLimit  |
+    | 1  | Pràctica 1     | RS          | pendent    | 2026-12-05 |
+    | 2  | Memòria TQS    | TQS         | pendent    | 2026-12-14 |
+    | 3  | Projecte final | BD          | pendent    | 2026-12-28 |
+    | 4  | Exercicis 1    | RS          | completada | 2026-12-01 |
+    | 5  | Lectura tema 3 | SO          | completada | 2026-12-12 |
+    Quan l'estudiant executa python3 src/tasks_app.py list --summary
+    Aleshores el sistema mostra:
+    Plaintext
+    Resum de tasques:
+    - Total: 5
+    - Pendents: 3
+    - Completades: 2
+    - Caducades: 1
+    - Urgents: 1
+
+- GS-18: Visualització del resum estadístic quan el registre està buit
+    Atès que el fitxer data/tasks.json conté una llista buida ([])
+    Quan l'estudiant executa python3 src/tasks_app.py list --summary
+    Aleshores el sistema mostra tots els comptadors a 0:
+    Plaintext
+    Resum de tasques:
+    - Total: 0
+    - Pendents: 0
+    - Completades: 0
+    - Caducades: 0
+    - Urgents: 0
+
+- GS-19: Filtratge de tasques per assignatura (sense distinció de majúscules/minúscules)
+    Atès que la data actual del sistema és 2026-12-10
+    I el fitxer data/tasks.json conté les tasques:
+    | id | títol      | assignatura | estat      | dataLimit  |
+    | 1  | Pràctica 1 | RS          | pendent    | 2026-12-12 |
+    | 2  | Examen     | SO          | pendent    | 2026-12-20 |
+    | 3  | Exercici 2 | RS          | completada | 2026-12-05 |
+    Quan l'estudiant executa python3 src/tasks_app.py list --subject rs
+    Aleshores el sistema mostra únicament les tasques de RS, preservant les etiquetes d'avís:
+    Plaintext
+    [1] Pràctica 1 (RS) - estat: pendent - data límit: 2026-12-12 [URGENT]
+    [3] Exercici 2 (RS) - estat: completada - data límit: 2026-12-05
+
+- GS-20: Filtratge de tasques per paraula clau al títol
+    Atès que la data actual del sistema és 2026-12-10
+    I el fitxer data/tasks.json conté les tasques:
+    | id | títol            | assignatura | estat   | dataLimit  |
+    | 1  | Pràctica 1 SDD   | RS          | pendent | 2026-12-25 |
+    | 2  | Examen parcial   | SO          | pendent | 2026-12-20 |
+    | 3  | Pràctica 2 Tests | TQS         | pendent | 2026-12-08 |
+    Quan l'estudiant executa python3 src/tasks_app.py list --search pràctica
+    Aleshores el sistema mostra únicament les tasques amb "pràctica" al títol:
+    Plaintext
+    [1] Pràctica 1 SDD (RS) - estat: pendent - data límit: 2026-12-25
+    [3] Pràctica 2 Tests (TQS) - estat: pendent - data límit: 2026-12-08 [CADUCADA]
+
+- GS-21: Filtratge combinat per assignatura i paraula clau al títol
+    Atès que la data actual del sistema és 2026-12-10
+    I el fitxer data/tasks.json conté les tasques de GS-20
+    Quan l'estudiant executa python3 src/tasks_app.py list --subject TQS --search pràctica
+    Aleshores el sistema mostra únicament la tasca que compleix ambdós criteris:
+    Plaintext
+    [3] Pràctica 2 Tests (TQS) - estat: pendent - data límit: 2026-12-08 [CADUCADA]
+
+- GS-22: Filtratge sense resultats coincidents
+    Atès que el fitxer data/tasks.json conté tasques però cap correspon a l'assignatura "IA"
+    Quan l'estudiant executa python3 src/tasks_app.py list --subject IA
+    Aleshores el sistema mostra No s'han trobat tasques amb els filtres indicats.
+    I finalitza amb codi de sortida 0.
